@@ -9,7 +9,8 @@
  * `meta.llamaswap.reasoning.efforts` (plus `default` and `toggle`). Adding
  * a model to config.d therefore makes its reasoning efforts appear in the
  * TUI with no client-side edit; declaring `in: [text, image]` there is what
- * makes image reads work on it.
+ * makes image reads work on it, and declaring `in: [text]` reports the
+ * route as text-only so the harness refuses images outright.
  *
  * The wire is OpenAI-compatible chat completions: vLLM behind llama-swap
  * streams `delta.content`, `delta.reasoning_content` (the qwen3 reasoning
@@ -89,18 +90,24 @@ function label(...candidates) {
 /**
  * The input modalities the harness should believe for one catalog entry.
  * llama-swap publishes them in the OpenAI-shaped `architecture` block and
- * mirrors image input as `capabilities.vision`. Text is implicit; an entry
- * with neither signal gets no modality list at all, which the harness
- * treats as text-only.
+ * mirrors image input as `capabilities.vision`. A text-only listing is
+ * reported as exactly ['text'], so the harness can refuse image input
+ * outright instead of treating the route as unknown; a listing that
+ * declares no `architecture` block at all still reports nothing, so its
+ * modalities stay unknown. Image input is reported as ['text', 'image'].
  * @param {object} entry raw /v1/models listing entry
- * @returns {string[] | undefined} e.g. ['text', 'image']
+ * @returns {string[] | undefined} e.g. ['text'] or ['text', 'image']
  */
 function inputModalities(entry) {
 	const declared = Array.isArray(entry?.architecture?.input_modalities)
 		? entry.architecture.input_modalities
-		: [];
-	const image = declared.includes('image') || entry?.capabilities?.vision === true;
-	return image ? ['text', 'image'] : undefined;
+		: undefined;
+	const vision = entry?.capabilities?.vision === true;
+	const image = declared?.includes('image') === true || vision;
+	if (image) return ['text', 'image'];
+	// An explicit text-only declaration is a fact; an absent block is not.
+	if (declared === undefined) return undefined;
+	return ['text'];
 }
 
 /**
@@ -206,8 +213,10 @@ export class LlamaSwapAdapter extends LlmAdapter {
 					// llama-swap advertises input modalities in the OpenAI-shaped
 					// `architecture` block and mirrors image input as the
 					// `vision` capability. The harness gates image reads on
-					// this list, so a vision model without it silently
-					// degrades every read_image to a text-only placeholder.
+					// this list: a vision model without it silently degrades
+					// every read_image to a text-only placeholder, while a
+					// text-only model gets an explicit ['text'] so the harness
+					// refuses image input rather than treating the route as unknown.
 					inputModalities: inputModalities(entry),
 				});
 			}

@@ -88,7 +88,7 @@ a key is required in practice.
 | --- | --- |
 | `id`, `name` | picker entry |
 | `context_length` / `context_window` | context window |
-| `architecture.input_modalities` (or `capabilities.vision`) | `inputModalities` — `in: [text, image]` in config.d is what makes `read_image` work |
+| `architecture.input_modalities` (or `capabilities.vision`) | `inputModalities` — `in: [text, image]` in config.d is what makes `read_image` work; an explicit `in: [text]` is reported as `['text']` so the harness refuses images outright instead of treating the route as unknown |
 | `capabilities.function_calling` | tools |
 | `meta.llamaswap.reasoning.efforts` | selectable efforts (+ `off`, which sends `enable_thinking: false`) |
 | `meta.llamaswap.reasoning.default` | `defaultEffort` |
@@ -109,6 +109,13 @@ thinking is toggled with `chat_template_kwargs.enable_thinking`.
   silently dropping the picture. Engines that are not vision-armed
   (no `VISION=1` in the launcher) will reject the pixels server-side even
   though the catalog advertises them.
+- **Text-only models are reported as `['text']`.** A listing declaring
+  `in: [text]` (or no image in `architecture.input_modalities` and no
+  `vision` capability) advertises exactly `['text']`, so the harness
+  refuses image input for that route instead of treating the route as
+  unknown. Setting `capabilities.disableAuto: true` in llama-swap is what
+  stops the server probing the upstream for capabilities; it does not change
+  what a listing declares here.
 - **Assistant reasoning is not replayed** in history — the OpenAI shape has no
   field for it, and vLLM's template re-derives thinking from the prompt.
 - The catalog is cached for `catalogTTLms`; a model added to llama-swap shows
