@@ -13,9 +13,29 @@
  */
 
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
-import { assertUsableApiKey } from '@deepseek-ai/dsh-llm';
+import { INVALID_CREDENTIAL_CODE, LlmError } from '@deepseek-ai/dsh-llm';
 import z from '@deepseek-ai/schemastery';
 import { LlamaSwapAdapter, PROVIDER_ID } from './adapter.js';
+
+const LEGAL_API_KEY = /^[\x21-\x7E]+$/;
+
+/**
+ * Local replacement for `assertUsableApiKey`, which `@deepseek-ai/dsh-llm`
+ * exported through 0.2.x and dropped in 0.3.0-rc.2 (only its underlying
+ * `normalizeApiKey` survives, moved to `@deepseek-ai/dsh-credentials`). Same
+ * contract as before: trim the resolved credential, refuse a blank or
+ * header-illegal value with INVALID_CREDENTIAL_CODE, otherwise return the key.
+ */
+function assertUsableApiKey(raw, pkg, ref) {
+	const value = typeof raw === 'string' ? raw.trim() : '';
+	if (value.length === 0) {
+		throw new LlmError(`${pkg}: the API key resolved from ${ref} is blank; set ${ref} to the raw key (the web Models page writes it) or export it in the launching environment`, INVALID_CREDENTIAL_CODE);
+	}
+	if (!LEGAL_API_KEY.test(value)) {
+		throw new LlmError(`${pkg}: the API key resolved from ${ref} contains characters no HTTP header can carry; set ${ref} to the raw key alone (the web Models page writes it)`, INVALID_CREDENTIAL_CODE);
+	}
+	return value;
+}
 
 export const name = 'llama-swap';
 
